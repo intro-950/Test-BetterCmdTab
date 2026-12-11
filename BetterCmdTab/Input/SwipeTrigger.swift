@@ -1,8 +1,7 @@
 import AppKit
 import os
 
-/// Experimental: detects a horizontal trackpad swipe and reports a
-/// direction so the switcher can be opened/advanced without the keyboard.
+/// Experimental: detects trackpad swipes without the keyboard.
 ///
 /// Reads raw trackpad contacts via Apple's private `MultitouchSupport`
 /// framework — the same mechanism BetterTouchTool / Swish use. Unlike the public
@@ -14,7 +13,7 @@ import os
 /// The gesture is continuous: while exactly the set number of fingers (3 or 4) stays
 /// down, horizontal travel is accumulated and emits one step per
 /// `MTGesture.stepDistance` moved, so a single slide can advance several apps.
-/// Direction is configurable.
+/// Direction is configurable. The four-finger down mode opens once per touch.
 ///
 /// Because it's a private framework the symbols and the contact-frame struct
 /// layout are undocumented and could change between macOS releases — that's why
@@ -28,6 +27,9 @@ final class SwipeTrigger {
 
     /// `+1` for a slide down a row, `-1` for up. Never fires in one-shot modes.
     var onRowSwipe: (Int) -> Void = { _ in }
+
+    /// Open the switcher once on a four-finger swipe down.
+    var onOpen: () -> Void = {}
 
     /// Called when the gesture ends (all fingers lifted) and the
     /// "commit on release" option is on — the switcher commits its selection.
@@ -68,8 +70,8 @@ final class SwipeTrigger {
         MTGesture.setSensitivity(level)
     }
 
-    func setOneShot(_ oneShot: Bool) {
-        MTGesture.setOneShot(oneShot)
+    func setMode(_ mode: SwipeMode) {
+        MTGesture.reset(mode: mode)
     }
 
     func setFingerCount(_ count: Int) {
@@ -140,6 +142,10 @@ final class SwipeTrigger {
 
     fileprivate static func deliverRow(_ direction: Int) {
         active?.onRowSwipe(direction)
+    }
+
+    fileprivate static func deliverOpen() {
+        active?.onOpen()
     }
 
     /// Called on the main actor when a gesture ends and commit-on-release is on.
@@ -242,7 +248,7 @@ enum MTGesture {
         return leastSensitiveStep - t * (leastSensitiveStep - mostSensitiveStep)
     }
 
-    /// Normalized horizontal travel needed to trigger a one-shot Space switch.
+    /// Normalized travel needed to trigger a one-shot swipe action.
     static let oneShotThreshold: Float = 0.08
     /// Silence from the latched device beyond this (seconds) lets another device
     /// take over. Gesture frames arrive at ≥60 Hz, so this is far longer than any
@@ -268,7 +274,7 @@ enum MTGesture {
         var rowAccumulator: Float = 0
         var reverse = false
         var commitOnRelease = false
-        var oneShot = false
+        var mode: SwipeMode = .openSwitcher
         var fingerCount = 3
         var fired = false
         /// Set once more than `fingerCount` fingers touch: that touch is another
@@ -294,6 +300,7 @@ enum MTGesture {
         var steps = 0
         /// Signed number of row steps. Positive means down.
         var rows = 0
+        var open = false
         var commit = false
         var generation: UInt64 = 0
         static let none = Action()
@@ -314,21 +321,18 @@ enum MTGesture {
         state.withLock { $0.stepDistance = distance }
     }
 
-    static func setOneShot(_ oneShot: Bool) {
-        state.withLock { $0.oneShot = oneShot }
-    }
-
     static func setFingerCount(_ count: Int) {
         state.withLock { $0.fingerCount = count }
     }
 
-    static func reset() {
+    static func reset(mode: SwipeMode? = nil) {
         state.withLock { current in
+            if let mode, mode == current.mode { return }
             let config = (
                 current.stepDistance,
                 current.reverse,
                 current.commitOnRelease,
-                current.oneShot,
+                mode ?? current.mode,
                 current.fingerCount
             )
             var nextGeneration = current.generation &+ 1
@@ -338,7 +342,7 @@ enum MTGesture {
             current.stepDistance = config.0
             current.reverse = config.1
             current.commitOnRelease = config.2
-            current.oneShot = config.3
+            current.mode = config.3
             current.fingerCount = config.4
         }
     }
@@ -370,8 +374,10 @@ enum MTGesture {
         timestamp: Double
     ) -> Action {
         state.withLock { state in
+            let opensDown = state.mode == .openSwitcherDown
+            let fingerCount = opensDown ? 4 : state.fingerCount
             if state.latchedDevice != -1, device != state.latchedDevice {
-                guard contactCount >= state.fingerCount,
+                guard contactCount >= fingerCount,
                       timestamp.isFinite,
                       timestamp - state.latchedAt > latchStaleWindow else {
                     return .none
@@ -389,13 +395,13 @@ enum MTGesture {
             // device takeover forever. Preserve the last valid frame time.
             if timestamp.isFinite { state.latchedAt = timestamp }
 
-            if contactCount > state.fingerCount {
+            if contactCount > fingerCount {
                 state.rejected = true
                 state.active = false
                 state.latchedDevice = device
             }
 
-            if !state.rejected, contactCount == state.fingerCount, let position {
+            if !state.rejected, contactCount == fingerCount, let position {
                 // Reject before latching/storing `lastX`. In one-shot mode a
                 // NaN accumulator never crosses either threshold and otherwise
                 // remains poisoned until lift.
@@ -408,7 +414,7 @@ enum MTGesture {
                 state.latchedDevice = device
                 if !state.active { state.activeSince = timestamp }
                 state.active = true
-                state.ownsTouch = true
+                state.ownsTouch = !opensDown
                 if !state.tracking {
                     state.tracking = true
                     state.lastX = position.x
@@ -421,9 +427,21 @@ enum MTGesture {
                 state.lastX = position.x
                 state.lastY = position.y
                 if timestamp - state.activeSince < settleWindow { return .none }
+                if opensDown {
+                    guard !state.fired else { return .none }
+                    let horizontal = abs(state.accumulator)
+                    let vertical = abs(state.rowAccumulator)
+                    guard max(horizontal, vertical) >= oneShotThreshold else { return .none }
+                    // The initial direction claims the touch. Reversing an
+                    // upward or sideways system gesture cannot open the panel.
+                    state.fired = true
+                    let down = -state.rowAccumulator
+                    // Leave near-diagonal swipes to the system as well.
+                    return Action(open: down > horizontal * 1.25, generation: state.generation)
+                }
                 let rightward = state.reverse ? -1 : 1
 
-                if state.oneShot {
+                if state.mode != .openSwitcher {
                     guard !state.fired else { return .none }
                     if state.accumulator >= oneShotThreshold {
                         state.fired = true
@@ -458,7 +476,7 @@ enum MTGesture {
             if !state.active, contactCount > 0 { state.ownsTouch = false }
             state.tracking = false
             guard contactCount == 0 else { return .none }
-            let shouldCommit = (state.active || state.stepped) && state.commitOnRelease
+            let shouldCommit = !opensDown && (state.active || state.stepped) && state.commitOnRelease
             if state.active { state.ownedLiftAt = DispatchTime.now().uptimeNanoseconds }
             state.active = false
             state.rejected = false
@@ -507,12 +525,12 @@ private func mtEmitSteps(_ signedCount: Int, generation: UInt64, deliver: @escap
     }
 }
 
-/// Hop a commit (gesture released) to the main actor.
-private func mtEmitCommit(generation: UInt64) {
+/// Hop an open or commit to the main actor.
+private func mtEmitAction(generation: UInt64, deliver: @escaping @MainActor () -> Void) {
     DispatchQueue.main.async {
         MainActor.assumeIsolated {
             guard MTGesture.isCurrent(generation: generation) else { return }
-            SwipeTrigger.deliverCommit()
+            deliver()
         }
     }
 }
@@ -520,8 +538,7 @@ private func mtEmitCommit(generation: UInt64) {
 /// `@convention(c)` contact-frame callback. Non-capturing, so it can be passed
 /// as a C function pointer. While the set fingers stay down it accumulates
 /// horizontal and vertical travel and emits one step per `stepDistance` moved,
-/// so continuing to slide keeps moving the selection. When all fingers lift it
-/// optionally commits the selection.
+/// so continuing to slide keeps moving the selection. Other modes fire once.
 private func multitouchSwipeCallback(
     _ device: Int32,
     _ contacts: UnsafeRawPointer?,
@@ -530,16 +547,16 @@ private func multitouchSwipeCallback(
     _ frame: Int32
 ) -> Int32 {
     var position: (x: Float, y: Float)?
-    if let contacts, numContacts >= 3 {
-        // Average the normalized position of the first three contacts.
+    if let contacts, (3...4).contains(numContacts) {
+        // Average the normalized position of every participating contact.
         var sumX: Float = 0
         var sumY: Float = 0
-        for i in 0..<3 {
+        for i in 0..<Int(numContacts) {
             let base = contacts.advanced(by: i * MTLayout.stride)
             sumX += base.loadUnaligned(fromByteOffset: MTLayout.normalizedPosX, as: Float.self)
             sumY += base.loadUnaligned(fromByteOffset: MTLayout.normalizedPosY, as: Float.self)
         }
-        position = (sumX / 3, sumY / 3)
+        position = (sumX / Float(numContacts), sumY / Float(numContacts))
     }
     let action = MTGesture.consume(
         device: device,
@@ -549,6 +566,7 @@ private func multitouchSwipeCallback(
     )
     mtEmitSteps(action.steps, generation: action.generation, deliver: SwipeTrigger.deliver)
     mtEmitSteps(action.rows, generation: action.generation, deliver: SwipeTrigger.deliverRow)
-    if action.commit { mtEmitCommit(generation: action.generation) }
+    if action.open { mtEmitAction(generation: action.generation, deliver: SwipeTrigger.deliverOpen) }
+    if action.commit { mtEmitAction(generation: action.generation, deliver: SwipeTrigger.deliverCommit) }
     return 0
 }

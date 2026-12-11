@@ -877,6 +877,13 @@ final class SwitcherController: SwitcherViewDelegate {
             guard let self, self.phase == .visible else { return }
             self.advanceVerticalOrLinear(by: delta)
         }
+        swipeTrigger.onOpen = { [weak self] in
+            guard let self, self.phase == .idle,
+                  Preferences.shared.experimentalSwipeTrigger,
+                  Preferences.shared.swipeMode == .openSwitcherDown,
+                  AccessibilityCheck.isTrusted else { return }
+            self.openFromGesture(delta: 1)
+        }
         swipeTrigger.onCommit = { [weak self] in
             self?.commitFromGesture()
         }
@@ -884,9 +891,7 @@ final class SwitcherController: SwitcherViewDelegate {
         swipeTrigger.setCommitOnRelease(Preferences.shared.swipeCommitOnRelease)
         swipeTrigger.setSensitivity(Preferences.shared.swipeSensitivity)
         swipeTrigger.setFingerCount(Preferences.shared.swipeFingerCount)
-        // Only "open switcher" scrubs continuously; the other modes fire once
-        // per swipe (one Space jump / one app flip).
-        swipeTrigger.setOneShot(Preferences.shared.swipeMode != .openSwitcher)
+        swipeTrigger.setMode(Preferences.shared.swipeMode)
         swipeTrigger.setEnabled(Preferences.shared.experimentalSwipeTrigger)
         // Wire the storm callback before installing the tap so a disable burst
         // (e.g. on AX revoke) tears it down instead of freezing the system.
@@ -924,7 +929,10 @@ final class SwitcherController: SwitcherViewDelegate {
             .store(in: &cancellables)
         Preferences.shared.$swipeMode
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] mode in self?.swipeTrigger.setOneShot(mode != .openSwitcher) }
+            .sink { [weak self] mode in
+                self?.swipeTrigger.setMode(mode)
+                self?.updateSwipeSuppressor()
+            }
             .store(in: &cancellables)
 
         // Mouse scroll-to-switch: stepped by the hotkey tap (it sees scroll
@@ -1008,53 +1016,42 @@ final class SwitcherController: SwitcherViewDelegate {
         }
     }
 
-    /// Experimental: open or advance the switcher from a trackpad swipe — no
-    /// held modifier. The panel is opened in sticky mode (`stickyOpen`), so a
-    /// stray modifier release won't commit; the user commits with Return or a
-    /// click, or dismisses with Esc, exactly like stay-open search.
+    /// Handle a horizontal swipe step.
     private func triggerFromGesture(delta: Int) {
-        // In "switch Spaces" mode the swipe never opens the switcher — each step
-        // jumps to the adjacent Space instead.
-        if Preferences.shared.swipeMode == .switchSpaces {
+        switch Preferences.shared.swipeMode {
+        case .switchSpaces:
             PrivateAPI.switchSpaceWrapping(rightward: delta > 0)
-            return
-        }
-        // In "quick switch" mode the swipe never opens the switcher — each swipe
-        // flips to the previously-used app like a quick ⌘Tab tap-and-release.
-        if Preferences.shared.swipeMode == .quickSwitch {
+        case .quickSwitch:
             quickSwitchToPreviousApp()
-            return
+        case .openSwitcherDown:
+            break
+        case .openSwitcher:
+            switch phase {
+            case .visible: advanceLinearVisible(by: delta, wrap: true)
+            case .primed: advance(by: delta, wrap: true)
+            case .idle: openFromGesture(delta: delta)
+            }
         }
-        switch phase {
-        case .visible:
-            advanceLinearVisible(by: delta, wrap: true)
-        case .primed:
-            advance(by: delta, wrap: true)
-        case .idle:
-            mru.syncFrontmost()
-            primedApps = AppCatalog.fastAppList(orderedBy: mru.order, regularApps: cache.regularApps(), windowedPids: cache.windowedPids())
-            // No empty-list bail: with every app filtered out (e.g. a lone
-            // windowless Finder under its when-no-windows exception, #112)
-            // the panel still reveals into the #31 empty state.
-            // Anchor on the global sort: this path never resolves per-shortcut
-            // options, so `effective` is a stale snapshot here (#88).
-            startPrimed(delta: delta, sort: Preferences.shared.sortOrder)
-            primedByHeldChord = false
-            switchSessionKind = .none
-            phase = .primed
-            reveal()
-            // After reveal lands the panel in `.visible`, detach from any
-            // modifier so releasing one never commits a gesture-opened switcher.
-            // Guarded like openScoped: a reveal that didn't present must not
-            // strand stickyOpen=true into the next session.
-            if phase == .visible { stickyOpen = true }
-        }
+    }
+
+    /// Open with no held modifier, then wait for a click, Return or Esc.
+    private func openFromGesture(delta: Int) {
+        mru.syncFrontmost()
+        primedApps = AppCatalog.fastAppList(orderedBy: mru.order, regularApps: cache.regularApps(), windowedPids: cache.windowedPids())
+        // Use the global sort: this gesture has no per-shortcut options.
+        // An empty app list still reveals the empty state.
+        startPrimed(delta: delta, sort: Preferences.shared.sortOrder)
+        primedByHeldChord = false
+        switchSessionKind = .none
+        phase = .primed
+        reveal()
+        if phase == .visible { stickyOpen = true }
     }
 
     /// Lifting all fingers off the trackpad commits the gesture-opened switcher
     /// when "commit on release" is enabled. No-op when nothing is showing.
     private func commitFromGesture() {
-        guard phase != .idle else { return }
+        guard phase != .idle, Preferences.shared.swipeMode != .openSwitcherDown else { return }
         commit()
     }
 
@@ -1765,14 +1762,11 @@ final class SwitcherController: SwitcherViewDelegate {
         }
     }
 
-    /// Arm the space-swipe suppressor only when there's actually a swipe gesture
-    /// to suppress: the experimental swipe is on AND `SwipeTrigger` registered a
-    /// callback on a live multitouch device. With no trackpad (Mac with only a
-    /// mouse) `SwipeTrigger.install()` registers nothing, so there is no gesture
-    /// to take over — installing the suppressor tap would only spend energy (and
-    /// risk a storm).
+    /// Only horizontal modes take over the native Space swipe. Arm the tap
+    /// when a trackpad callback is installed and Accessibility is trusted.
     private func updateSwipeSuppressor() {
         let shouldArm = Preferences.shared.experimentalSwipeTrigger
+            && Preferences.shared.swipeMode != .openSwitcherDown
             && AccessibilityCheck.isTrusted
             && swipeTrigger.isInstalled
         spaceSwipeSuppressor.setEnabled(shouldArm)

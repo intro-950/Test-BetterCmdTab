@@ -3274,6 +3274,52 @@
         }
       }
     },
+    "Choose a swipe action below. For the four-finger swipe down, turn off App Exposé in macOS Trackpad settings." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle unten eine Streichaktion. Deaktiviere für das Streichen mit vier Fingern nach unten App-Exposé in den macOS-Trackpad-Einstellungen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige una acción de deslizamiento abajo. Para deslizar cuatro dedos hacia abajo, desactiva App Exposé en los ajustes del trackpad de macOS."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisissez une action de balayage ci-dessous. Pour balayer vers le bas avec quatre doigts, désactivez App Exposé dans les réglages du trackpad de macOS."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下からスワイプの動作を選択します。4本指で下にスワイプするには、macOSのトラックパッド設定で「アプリケーションExposé」をオフにします。"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wybierz poniżej działanie gestu. Aby przesuwać czterema palcami w dół, wyłącz App Exposé w ustawieniach gładzika macOS."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выберите действие жеста ниже. Для свайпа четырьмя пальцами вниз отключите App Exposé в настройках трекпада macOS."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在下方选择轻扫操作。若要使用四指下滑，请在 macOS 的触控板设置中关闭“应用程序 Exposé”。"
+          }
+        }
+      }
+    },
     "Choose Custom Sound…" : {
       "localizations" : {
         "de" : {
@@ -13774,6 +13820,52 @@
         }
       }
     },
+    "Open switcher with a four-finger swipe down" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Umschalter durch Streichen mit vier Fingern nach unten öffnen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir el selector deslizando cuatro dedos hacia abajo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir le sélecteur en balayant vers le bas avec quatre doigts"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "4本指で下にスワイプしてスイッチャーを開く"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otwórz przełącznik, przesuwając czterema palcami w dół"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открывать переключатель свайпом вниз четырьмя пальцами"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "四指下滑打开切换器"
+          }
+        }
+      }
+    },
     "Open switcher: scrub through apps (commit with Return/click, Esc to cancel). Switch Spaces: jump to the Space on that side, one per step. Quick switch: flip to your last app, like a quick ⌘Tab tap — swipe again to flip back." : {
       "localizations" : {
         "de" : {
@@ -19672,52 +19764,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "向右滑动向左移动，向左滑动向右移动。"
-          }
-        }
-      }
-    },
-    "Slide the number of fingers set below horizontally across the trackpad. Reads the trackpad directly, so no system setting is needed." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Streiche mit der unten eingestellten Anzahl Finger waagerecht über das Trackpad. Liest das Trackpad direkt aus, sodass keine Systemeinstellung erforderlich ist."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Desliza horizontalmente por el trackpad con el número de dedos elegido abajo. Lee el trackpad directamente, por lo que no se necesita ningún ajuste del sistema."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Faites glisser horizontalement sur le trackpad le nombre de doigts choisi ci-dessous. Lit directement le trackpad, donc aucun réglage système n’est nécessaire."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "下で設定した本数の指で、トラックパッドを横方向にスライドします。トラックパッドを直接読み取るため、システム設定の変更は不要です。"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Przesuń w poziomie po gładziku tyloma palcami, ile ustawiono poniżej. Odczytuje gładzik bezpośrednio, więc nie jest potrzebne żadne ustawienie systemowe."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Проведите по трекпаду по горизонтали таким числом пальцев, какое задано ниже. BetterCmdTab считывает жест напрямую, поэтому менять системные настройки не требуется."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在触控板上用下方设置的手指数水平滑动。会直接读取触控板，因此无需系统设置。"
           }
         }
       }

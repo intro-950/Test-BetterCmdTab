@@ -24,11 +24,54 @@ struct SwipeGestureTests {
     }
 
     private func startScrubbing(fingers: Int = 3) {
-        MTGesture.setOneShot(false)
+        MTGesture.reset(mode: .openSwitcher)
         MTGesture.setFingerCount(fingers)
         MTGesture.setCommitOnRelease(true)
         MTGesture.setSensitivity(MTGesture.defaultSensitivityLevel)
         MTGesture.reset()
+    }
+
+    @Test("four fingers down open once and lifting never commits")
+    func downOpensOnceWithoutCommitting() {
+        startScrubbing()
+        MTGesture.setReverse(true)
+        defer { MTGesture.setReverse(false) }
+        MTGesture.reset(mode: .openSwitcherDown)
+        _ = frame(fingers: 4, at: 0)
+        let down = frame(fingers: 4, x: 0.52, y: 0.37, at: 0.06)
+        #expect(down.open && down.rows == 0 && down.steps == 0 && !down.commit)
+        #expect(!MTGesture.ownsTouch)
+        #expect(!frame(fingers: 4, y: 0.2, at: 0.08).open)
+        #expect(!frame(fingers: 3, y: 0.2, at: 0.09).commit)
+        let lift = frame(fingers: 0, at: 0.1)
+        #expect(!lift.open && !lift.commit)
+
+        _ = frame(fingers: 4, at: 0.2)
+        #expect(frame(fingers: 4, y: 0.36, at: 0.26).open)
+    }
+
+    @Test("upward, sideways and near-diagonal swipes never open, even after reversing",
+          arguments: [(Float(0.52), Float(0.65)), (0.65, 0.46), (0.60, 0.39)])
+    func otherDirectionsNeverOpen(x: Float, y: Float) {
+        MTGesture.reset(mode: .openSwitcherDown)
+        MTGesture.reset()
+        _ = frame(fingers: 4, at: 0)
+        let action = frame(fingers: 4, x: x, y: y, at: 0.06)
+        #expect(!action.open && action.rows == 0 && action.steps == 0)
+        #expect(!frame(fingers: 4, y: 0.28, at: 0.08).open)
+        #expect(!frame(fingers: 0, at: 0.1).commit)
+    }
+
+    @Test("a downward swipe must have exactly four fingers and enough travel")
+    func fingerCountAndDistance() {
+        MTGesture.reset(mode: .openSwitcherDown)
+        MTGesture.reset()
+        _ = frame(fingers: 3, at: 0)
+        #expect(!frame(fingers: 3, y: 0.3, at: 0.06).open)
+        _ = frame(fingers: 4, at: 0.08)
+        #expect(!frame(fingers: 4, y: 0.46, at: 0.14).open)
+        _ = frame(fingers: 5, y: 0.45, at: 0.16)
+        #expect(!frame(fingers: 4, y: 0.2, at: 0.2).open)
     }
 
     @Test("an upward slide steps a row up, a downward slide a row down")

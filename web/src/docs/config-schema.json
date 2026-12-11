@@ -1108,16 +1108,18 @@
       "type" : "integer"
     },
     "swipeMode" : {
-      "description" : "What the trackpad swipe does.",
+      "description" : "What the trackpad swipe does. The four-finger swipe down opens the switcher and keeps it open on lift.",
       "enum" : [
         "openSwitcher",
         "switchSpaces",
-        "quickSwitch"
+        "quickSwitch",
+        "openSwitcherDown"
       ],
       "enumDescriptions" : [
         "Open switcher",
         "Switch Spaces",
-        "Quick switch (last 2 apps)"
+        "Quick switch (last 2 apps)",
+        "Open switcher with a four-finger swipe down"
       ],
       "type" : "string"
     },

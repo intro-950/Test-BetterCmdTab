@@ -25,7 +25,7 @@ final class TrackpadSettingsViewController: SettingsTabViewController {
 
         configureSwitch(swipeSwitch, action: #selector(toggleSwipe(_:)))
         addRow(to: swipe, title: String(localized: "Swipe gesture"),
-               subtitle: String(localized: "Slide the number of fingers set below horizontally across the trackpad. Reads the trackpad directly, so no system setting is needed."),
+               subtitle: String(localized: "Choose a swipe action below. For the four-finger swipe down, turn off App Exposé in macOS Trackpad settings."),
                accessory: swipeSwitch, searchItemID: SearchID.swipe)
 
         configurePopup(swipeFingersPopup, titles: swipeFingerCounts.map(String.init), action: #selector(swipeFingersChanged))
@@ -84,7 +84,6 @@ final class TrackpadSettingsViewController: SettingsTabViewController {
         let prefs = Preferences.shared
         swipeSwitch.state = prefs.experimentalSwipeTrigger ? .on : .off
         if let index = swipeModes.firstIndex(of: prefs.swipeMode) { swipeModePopup.selectItem(at: index) }
-        if let index = swipeFingerCounts.firstIndex(of: prefs.swipeFingerCount) { swipeFingersPopup.selectItem(at: index) }
         reverseSwitch.sync()
         commitSwitch.sync()
         applySensitivity(prefs.swipeSensitivity)
@@ -120,17 +119,21 @@ final class TrackpadSettingsViewController: SettingsTabViewController {
         sensitivityValueLabel.stringValue = "\(level)/\(Preferences.swipeSensitivityRange.upperBound)"
     }
 
-    /// The reverse/commit/sensitivity controls only make sense while the swipe
-    /// is enabled.
     private func setSwipeSubOptionsEnabled(_ enabled: Bool) {
         // Commit-on-release and sensitivity only apply to the continuous
         // "open switcher" scrub. Direction has no meaning for the quick-switch
         // flip (any swipe just toggles), so reverse is off there too.
-        let scrub = Preferences.shared.swipeMode == .openSwitcher
-        let directional = Preferences.shared.swipeMode != .quickSwitch
+        let prefs = Preferences.shared
+        let mode = prefs.swipeMode
+        let scrub = mode == .openSwitcher
+        let opensDown = mode == .openSwitcherDown
+        let fingerCount = opensDown ? 4 : prefs.swipeFingerCount
+        if let index = swipeFingerCounts.firstIndex(of: fingerCount) {
+            swipeFingersPopup.selectItem(at: index)
+        }
         swipeModePopup.isEnabled = enabled
-        swipeFingersPopup.isEnabled = enabled
-        reverseSwitch.isEnabled = enabled && directional
+        swipeFingersPopup.isEnabled = enabled && !opensDown
+        reverseSwitch.isEnabled = enabled && (scrub || mode == .switchSpaces)
         commitSwitch.isEnabled = enabled && scrub
         sensitivitySlider.isEnabled = enabled && scrub
     }

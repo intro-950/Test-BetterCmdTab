@@ -516,7 +516,7 @@ enum ConfigSchemaDocs {
             "integer", "Fingers the swipe needs. 4 leaves three-finger drag free.",
             range: Preferences.swipeFingerCountRange),
         "swipeMode": ConfigSettingDoc(
-            "string", "What the trackpad swipe does.",
+            "string", "What the trackpad swipe does. The four-finger swipe down opens the switcher and keeps it open on lift.",
             values: ConfigValues(SwipeMode.self, \.displayName)),
         "swipeReverseDirection": ConfigSettingDoc("boolean", "Reverse the swipe direction."),
         "swipeCommitOnRelease": ConfigSettingDoc("boolean", "Commit the swipe selection when the fingers lift."),

@@ -709,9 +709,8 @@ struct ShortcutOverride: Equatable, Sendable {
     }
 }
 
-/// What a three- or four-finger (`swipeFingerCount`) horizontal trackpad swipe does (when the experimental
-/// swipe trigger is enabled).
-enum SwipeMode: String, CaseIterable {
+/// What the experimental trackpad swipe does.
+enum SwipeMode: String, CaseIterable, Sendable {
     /// Open the switcher and scrub through apps (the original behavior).
     case openSwitcher
     /// Switch to the Space on the left/right, one per swipe step.
@@ -719,12 +718,15 @@ enum SwipeMode: String, CaseIterable {
     /// Flip to the previously-used app — one swipe acts like a quick ⌘Tab
     /// tap-and-release. Repeated swipes bounce between the two most recent apps.
     case quickSwitch
+    /// Open the switcher with four fingers down and keep it open on lift.
+    case openSwitcherDown
 
     var displayName: String {
         switch self {
         case .openSwitcher: return String(localized: "Open switcher")
         case .switchSpaces: return String(localized: "Switch Spaces")
         case .quickSwitch: return String(localized: "Quick switch (last 2 apps)")
+        case .openSwitcherDown: return String(localized: "Open switcher with a four-finger swipe down")
         }
     }
 }
@@ -1673,9 +1675,8 @@ final class Preferences: ObservableObject {
         }
     }
 
-    /// Experimental: open the switcher with a horizontal three- or four-finger (`swipeFingerCount`) trackpad
-    /// swipe. Relies on global swipe events the system may also consume, so it's
-    /// best-effort and off by default. [[experimental-features]]
+    /// Experimental: read trackpad contacts for the selected swipe action.
+    /// The system may also act on a gesture. Off by default. [[experimental-features]]
     @Published var experimentalSwipeTrigger: Bool {
         didSet {
             guard oldValue != experimentalSwipeTrigger else { return }
@@ -1683,8 +1684,7 @@ final class Preferences: ObservableObject {
         }
     }
 
-    /// What the trackpad swipe does: open the switcher (default) or switch
-    /// Spaces left/right. Only meaningful while `experimentalSwipeTrigger` is on.
+    /// Only meaningful while `experimentalSwipeTrigger` is on.
     @Published var swipeMode: SwipeMode {
         didSet {
             guard oldValue != swipeMode else { return }
