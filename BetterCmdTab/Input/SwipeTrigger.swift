@@ -258,6 +258,15 @@ enum MTGesture {
     /// shortcut: 50 ms is a guess, size it from real four-finger landings on a trackpad.
     static let settleWindow: Double = 0.05
 
+    struct MissionControlProbe: Sendable {
+        let generation: UInt64
+        let touch: UInt64
+    }
+
+    private enum DownSwipe: Sendable {
+        case blocked, checking, waitingToOpen, allowed
+    }
+
     private struct State: Sendable {
         /// Bumped at every install/uninstall/reset boundary. An action carries
         /// the generation that recognized it so a delayed main-queue hop cannot
@@ -277,6 +286,8 @@ enum MTGesture {
         var mode: SwipeMode = .openSwitcher
         var fingerCount = 3
         var fired = false
+        var touch: UInt64 = 0
+        var downSwipe: DownSwipe = .blocked
         /// Set once more than `fingerCount` fingers touch: that touch is another
         /// gesture, such as a four-finger Space swipe (#259), until every finger lifts.
         var rejected = false
@@ -303,6 +314,7 @@ enum MTGesture {
         var open = false
         var commit = false
         var generation: UInt64 = 0
+        var missionControlProbe: MissionControlProbe?
         static let none = Action()
     }
 
@@ -364,6 +376,16 @@ enum MTGesture {
         generation != 0 && state.withLock { $0.generation == generation }
     }
 
+    static func missionControlChecked(_ probe: MissionControlProbe, isOpen: Bool) -> Action {
+        state.withLock { state in
+            guard state.generation == probe.generation, state.touch == probe.touch,
+                  state.downSwipe == .checking || state.downSwipe == .waitingToOpen else { return .none }
+            let shouldOpen = !isOpen && state.downSwipe == .waitingToOpen
+            state.downSwipe = isOpen ? .blocked : .allowed
+            return Action(open: shouldOpen, generation: state.generation)
+        }
+    }
+
     /// Consume one contact frame and return work to deliver after releasing the
     /// lock. `position` is pre-read from the callback's transient C buffer, so no
     /// unsafe pointer crosses into the lock closure.
@@ -390,6 +412,7 @@ enum MTGesture {
                 state.accumulator = 0
                 state.rowAccumulator = 0
                 state.fired = false
+                state.downSwipe = .blocked
             }
             // A malformed private-framework timestamp must not poison stale-
             // device takeover forever. Preserve the last valid frame time.
@@ -399,6 +422,7 @@ enum MTGesture {
                 state.rejected = true
                 state.active = false
                 state.latchedDevice = device
+                state.downSwipe = .blocked
             }
 
             if !state.rejected, contactCount == fingerCount, let position {
@@ -412,13 +436,23 @@ enum MTGesture {
                     return .none
                 }
                 state.latchedDevice = device
-                if !state.active { state.activeSince = timestamp }
+                let newTouch = !state.active
+                if newTouch { state.activeSince = timestamp }
                 state.active = true
                 state.ownsTouch = !opensDown
                 if !state.tracking {
                     state.tracking = true
                     state.lastX = position.x
                     state.lastY = position.y
+                    if opensDown && newTouch {
+                        // Snapshot before macOS can start dismissing its overlay.
+                        // Keep that answer for this touch, even once the overlay disappears.
+                        state.touch &+= 1
+                        state.downSwipe = .checking
+                        return Action(
+                            missionControlProbe: MissionControlProbe(generation: state.generation, touch: state.touch)
+                        )
+                    }
                     return .none
                 }
 
@@ -435,9 +469,10 @@ enum MTGesture {
                     // The initial direction claims the touch. Reversing an
                     // upward or sideways system gesture cannot open the panel.
                     state.fired = true
-                    let down = -state.rowAccumulator
                     // Leave near-diagonal swipes to the system as well.
-                    return Action(open: down > horizontal * 1.25, generation: state.generation)
+                    guard -state.rowAccumulator > horizontal * 1.25 else { return .none }
+                    if state.downSwipe == .checking { state.downSwipe = .waitingToOpen }
+                    return Action(open: state.downSwipe == .allowed, generation: state.generation)
                 }
                 let rightward = state.reverse ? -1 : 1
 
@@ -485,6 +520,7 @@ enum MTGesture {
             state.rowAccumulator = 0
             state.fired = false
             state.latchedDevice = -1
+            if state.downSwipe != .waitingToOpen { state.downSwipe = .blocked }
             return Action(steps: 0, commit: shouldCommit, generation: state.generation)
         }
     }
@@ -535,6 +571,8 @@ private func mtEmitAction(generation: UInt64, deliver: @escaping @MainActor () -
     }
 }
 
+private let missionControlQueue = DispatchQueue(label: "pro.bettercmdtab.mission-control", qos: .userInteractive)
+
 /// `@convention(c)` contact-frame callback. Non-capturing, so it can be passed
 /// as a C function pointer. While the set fingers stay down it accumulates
 /// horizontal and vertical travel and emits one step per `stepDistance` moved,
@@ -564,6 +602,12 @@ private func multitouchSwipeCallback(
         position: position,
         timestamp: timestamp
     )
+    if let probe = action.missionControlProbe {
+        missionControlQueue.async {
+            let result = MTGesture.missionControlChecked(probe, isOpen: MissionControl.isOpen())
+            if result.open { mtEmitAction(generation: result.generation, deliver: SwipeTrigger.deliverOpen) }
+        }
+    }
     mtEmitSteps(action.steps, generation: action.generation, deliver: SwipeTrigger.deliver)
     mtEmitSteps(action.rows, generation: action.generation, deliver: SwipeTrigger.deliverRow)
     if action.open { mtEmitAction(generation: action.generation, deliver: SwipeTrigger.deliverOpen) }

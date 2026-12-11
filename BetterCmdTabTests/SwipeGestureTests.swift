@@ -32,12 +32,13 @@ struct SwipeGestureTests {
     }
 
     @Test("four fingers down open once and lifting never commits")
-    func downOpensOnceWithoutCommitting() {
+    func downOpensOnceWithoutCommitting() throws {
         startScrubbing()
         MTGesture.setReverse(true)
         defer { MTGesture.setReverse(false) }
         MTGesture.reset(mode: .openSwitcherDown)
-        _ = frame(fingers: 4, at: 0)
+        let probe = try #require(frame(fingers: 4, at: 0).missionControlProbe)
+        #expect(!MTGesture.missionControlChecked(probe, isOpen: false).open)
         let down = frame(fingers: 4, x: 0.52, y: 0.37, at: 0.06)
         #expect(down.open && down.rows == 0 && down.steps == 0 && !down.commit)
         #expect(!MTGesture.ownsTouch)
@@ -46,8 +47,54 @@ struct SwipeGestureTests {
         let lift = frame(fingers: 0, at: 0.1)
         #expect(!lift.open && !lift.commit)
 
-        _ = frame(fingers: 4, at: 0.2)
+        let nextProbe = try #require(frame(fingers: 4, at: 0.2).missionControlProbe)
+        _ = MTGesture.missionControlChecked(nextProbe, isOpen: false)
         #expect(frame(fingers: 4, y: 0.36, at: 0.26).open)
+    }
+
+    @Test("a swipe started in Mission Control stays blocked until the next touch")
+    func missionControlDismissalDoesNotOpenSwitcher() throws {
+        MTGesture.reset()
+        MTGesture.reset(mode: .openSwitcherDown)
+        let probe = try #require(frame(fingers: 4, at: 0).missionControlProbe)
+        #expect(!MTGesture.missionControlChecked(probe, isOpen: true).open)
+        #expect(!frame(fingers: 4, y: 0.36, at: 0.06).open)
+        // The system can close before the user finishes the swipe.
+        #expect(!MTGesture.missionControlChecked(probe, isOpen: false).open)
+        #expect(!frame(fingers: 4, y: 0.2, at: 0.08).open)
+        _ = frame(fingers: 0, at: 0.10)
+
+        let nextProbe = try #require(frame(fingers: 4, at: 0.2).missionControlProbe)
+        _ = MTGesture.missionControlChecked(nextProbe, isOpen: false)
+        #expect(frame(fingers: 4, y: 0.36, at: 0.26).open)
+    }
+
+    @Test("a quick swipe waits for its own Mission Control snapshot")
+    func swipeWaitsForItsOwnSnapshot() throws {
+        MTGesture.reset()
+        MTGesture.reset(mode: .openSwitcherDown)
+        let closing = try #require(frame(fingers: 4, at: 0).missionControlProbe)
+        #expect(!frame(fingers: 4, y: 0.36, at: 0.06).open)
+        _ = frame(fingers: 0, at: 0.08)
+
+        let next = try #require(frame(fingers: 4, at: 0.20).missionControlProbe)
+        #expect(!frame(fingers: 4, y: 0.36, at: 0.26).open)
+        #expect(!MTGesture.missionControlChecked(closing, isOpen: true).open)
+        _ = frame(fingers: 0, at: 0.28)
+        #expect(MTGesture.missionControlChecked(next, isOpen: false).open)
+        #expect(!MTGesture.missionControlChecked(next, isOpen: false).open)
+    }
+
+    @Test("Mission Control uses a full-display Dock or WindowManager shield")
+    func missionControlOverlayNeedsCoverage() {
+        let display = CGRect(x: -1280, y: 120, width: 1280, height: 800)
+        #expect(MissionControl.isOverlay(owner: "WindowManager", layer: 19, bounds: display, displays: [display]))
+        #expect(MissionControl.isOverlay(owner: "Dock", layer: 20, bounds: display, displays: [display]))
+        #expect(!MissionControl.isOverlay(owner: "WindowManager", layer: 18, bounds: display, displays: [display]))
+        #expect(!MissionControl.isOverlay(owner: "WindowManager", layer: 19,
+                                        bounds: CGRect(x: 2823, y: 771, width: 66, height: 82), displays: [display]))
+        #expect(!MissionControl.isOverlay(owner: "WindowManager", layer: 19,
+                                        bounds: display.offsetBy(dx: 1280, dy: 0), displays: [display]))
     }
 
     @Test("upward, sideways and near-diagonal swipes never open, even after reversing",
