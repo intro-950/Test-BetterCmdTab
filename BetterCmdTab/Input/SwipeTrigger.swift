@@ -257,7 +257,7 @@ enum MTGesture {
     static let oneShotThreshold: Float = 0.08
     // Measure net travel at lift, so touches and deliberately retracted swipes
     // do not open the panel.
-    static let openDownDistance: Float = 0.26
+    static let openDownDistance: Float = 0.13
     static let dismissUpDistance: Float = 0.13
     /// Silence from the latched device beyond this (seconds) lets another device
     /// take over. Gesture frames arrive at ≥60 Hz, so this is far longer than any

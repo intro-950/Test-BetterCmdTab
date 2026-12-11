@@ -31,7 +31,7 @@ struct SwipeGestureTests {
         MTGesture.reset()
     }
 
-    @Test("a four-finger swipe one quarter of the pad opens on lift without committing")
+    @Test("a four-finger swipe just over the minimum opens on lift without committing")
     func downOpensOnceWithoutCommitting() throws {
         startScrubbing()
         MTGesture.setReverse(true)
@@ -39,18 +39,18 @@ struct SwipeGestureTests {
         MTGesture.reset(mode: .openSwitcherDown)
         let probe = try #require(frame(fingers: 4, y: 0.84, at: 0).missionControlProbe)
         #expect(!MTGesture.missionControlChecked(probe, isOpen: false).open)
-        let down = frame(fingers: 4, x: 0.52, y: 0.57, at: 0.06)
+        let down = frame(fingers: 4, x: 0.52, y: 0.70, at: 0.06)
         #expect(!down.open && down.rows == 0 && down.steps == 0 && !down.commit)
         #expect(!MTGesture.ownsTouch)
-        #expect(!frame(fingers: 4, y: 0.57, at: 0.08).open)
-        #expect(!frame(fingers: 3, y: 0.57, at: 0.09).commit)
+        #expect(!frame(fingers: 4, y: 0.70, at: 0.08).open)
+        #expect(!frame(fingers: 3, y: 0.70, at: 0.09).commit)
         let lift = frame(fingers: 0, at: 0.1)
         #expect(lift.open && !lift.commit)
         #expect(!frame(fingers: 0, at: 0.12).open)
     }
 
     @Test("a partial swipe or a retreat before lift cannot open",
-          arguments: [[Float(0.82)], [0.64], [0.17, 0.64]])
+          arguments: [[Float(0.86)], [0.82], [0.74], [0.17, 0.74]])
     func shortOrRetractedSwipeDoesNotOpen(positions: [Float]) throws {
         MTGesture.reset()
         MTGesture.reset(mode: .openSwitcherDown)
