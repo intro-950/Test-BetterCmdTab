@@ -71,6 +71,10 @@ final class SwipeTrigger {
         MTGesture.setSensitivity(level)
     }
 
+    func setDistancePercent(_ percent: Int) {
+        MTGesture.setDistancePercent(percent)
+    }
+
     func setMode(_ mode: SwipeMode) {
         MTGesture.reset(mode: mode)
     }
@@ -255,10 +259,9 @@ enum MTGesture {
 
     /// Normalized travel needed to trigger a one-shot swipe action.
     static let oneShotThreshold: Float = 0.08
-    // Measure net travel at lift, so touches and deliberately retracted swipes
-    // do not open the panel.
-    static let openDownDistance: Float = 0.13
-    static let dismissUpDistance: Float = 0.13
+    /// The minimum allows direction detection before a vertical swipe completes.
+    static let swipeDistancePercentRange = 8...30
+    static let defaultSwipeDistancePercent = 10
     /// Silence from the latched device beyond this (seconds) lets another device
     /// take over. Gesture frames arrive at ≥60 Hz, so this is far longer than any
     /// real inter-frame gap — only a truly dead device crosses it.
@@ -286,6 +289,7 @@ enum MTGesture {
         /// target a newer trigger session.
         var generation: UInt64 = 1
         var stepDistance = MTGesture.stepDistance(forLevel: defaultSensitivityLevel)
+        var verticalSwipeDistance = Float(defaultSwipeDistancePercent) / 100
         /// A swipe gesture has begun and not yet fully lifted. Survives a brief
         /// drop below `fingerCount` fingers so finger flicker does not end it.
         var active = false
@@ -350,6 +354,11 @@ enum MTGesture {
         state.withLock { $0.stepDistance = distance }
     }
 
+    static func setDistancePercent(_ percent: Int) {
+        let clamped = min(swipeDistancePercentRange.upperBound, max(swipeDistancePercentRange.lowerBound, percent))
+        state.withLock { $0.verticalSwipeDistance = Float(clamped) / 100 }
+    }
+
     static func setFingerCount(_ count: Int) {
         state.withLock { $0.fingerCount = count }
     }
@@ -370,7 +379,8 @@ enum MTGesture {
                 current.reverse,
                 current.commitOnRelease,
                 mode ?? current.mode,
-                current.fingerCount
+                current.fingerCount,
+                current.verticalSwipeDistance
             )
             var nextGeneration = current.generation &+ 1
             if nextGeneration == 0 { nextGeneration = 1 }
@@ -381,6 +391,7 @@ enum MTGesture {
             current.commitOnRelease = config.2
             current.mode = config.3
             current.fingerCount = config.4
+            current.verticalSwipeDistance = config.5
         }
     }
 
@@ -546,11 +557,11 @@ enum MTGesture {
                 if abs(dy) > abs(state.accumulator) * 1.25 {
                     if let session = state.touchedSwipeSession {
                         if session == state.presentedSwipeSession,
-                           state.verticalDirection == .up, dy >= dismissUpDistance {
+                           state.verticalDirection == .up, dy >= state.verticalSwipeDistance {
                             action.dismissSession = session
                         }
                     } else if state.presentedSwipeSession == nil,
-                              state.verticalDirection == .down, -dy >= openDownDistance {
+                              state.verticalDirection == .down, -dy >= state.verticalSwipeDistance {
                         if state.downSwipe == .checking { state.downSwipe = .waitingToOpen }
                         action.open = state.downSwipe == .allowed
                     }

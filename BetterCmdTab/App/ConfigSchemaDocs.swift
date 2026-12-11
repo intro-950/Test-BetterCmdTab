@@ -520,6 +520,9 @@ enum ConfigSchemaDocs {
             values: ConfigValues(SwipeMode.self, \.displayName)),
         "swipeReverseDirection": ConfigSettingDoc("boolean", "Reverse the swipe direction."),
         "swipeCommitOnRelease": ConfigSettingDoc("boolean", "Commit the swipe selection when the fingers lift."),
+        "swipeDistancePercent": ConfigSettingDoc(
+            "integer", "Minimum swipe distance as a percentage of the trackpad height. Applies to opening and closing the switcher with four fingers.",
+            range: Preferences.swipeDistancePercentRange),
         "swipeSensitivity": ConfigSettingDoc(
             "integer", "How far fingers must slide to advance one app. Higher = more sensitive.",
             range: Preferences.swipeSensitivityRange),

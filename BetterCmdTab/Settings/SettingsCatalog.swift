@@ -117,6 +117,7 @@ enum SearchID {
     static let swipe = "trackpad.swipe"
     static let swipeFingers = "trackpad.swipeFingers"
     static let swipeMode = "trackpad.swipeMode"
+    static let swipeDistance = "trackpad.swipeDistance"
     static let reverseSwipe = "trackpad.reverseSwipe"
     static let switchOnRelease = "trackpad.switchOnRelease"
     static let sensitivity = "trackpad.sensitivity"
@@ -428,6 +429,8 @@ enum SettingsCatalog {
              String(localized: "Fingers"), ["fingers", "three finger", "four finger", "drag"]),
         item(SearchID.swipeMode, .trackpad, SettingsAnchor.swipe, String(localized: "Trackpad"), String(localized: "Trackpad swipe"),
              String(localized: "Swipe action"), ["swipe", "spaces", "switch spaces", "open switcher", "gesture action"]),
+        item(SearchID.swipeDistance, .trackpad, SettingsAnchor.swipe, String(localized: "Trackpad"), String(localized: "Trackpad swipe"),
+             String(localized: "Swipe distance"), ["swipe", "threshold", "distance", "percent", "four finger"]),
         item(SearchID.reverseSwipe, .trackpad, SettingsAnchor.swipe, String(localized: "Trackpad"), String(localized: "Trackpad swipe"),
              String(localized: "Reverse swipe direction"), ["swipe", "reverse", "invert"]),
         item(SearchID.switchOnRelease, .trackpad, SettingsAnchor.swipe, String(localized: "Trackpad"), String(localized: "Trackpad swipe"),

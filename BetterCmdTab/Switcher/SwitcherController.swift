@@ -896,6 +896,7 @@ final class SwitcherController: SwitcherViewDelegate {
         swipeTrigger.setReverseDirection(Preferences.shared.swipeReverseDirection)
         swipeTrigger.setCommitOnRelease(Preferences.shared.swipeCommitOnRelease)
         swipeTrigger.setSensitivity(Preferences.shared.swipeSensitivity)
+        swipeTrigger.setDistancePercent(Preferences.shared.swipeDistancePercent)
         swipeTrigger.setFingerCount(Preferences.shared.swipeFingerCount)
         swipeTrigger.setMode(Preferences.shared.swipeMode)
         swipeTrigger.setEnabled(Preferences.shared.experimentalSwipeTrigger)
@@ -928,6 +929,10 @@ final class SwitcherController: SwitcherViewDelegate {
         Preferences.shared.$swipeSensitivity
             .receive(on: DispatchQueue.main)
             .sink { [weak self] level in self?.swipeTrigger.setSensitivity(level) }
+            .store(in: &cancellables)
+        Preferences.shared.$swipeDistancePercent
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] percent in self?.swipeTrigger.setDistancePercent(percent) }
             .store(in: &cancellables)
         Preferences.shared.$swipeFingerCount
             .receive(on: DispatchQueue.main)

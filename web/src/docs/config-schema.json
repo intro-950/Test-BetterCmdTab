@@ -1101,6 +1101,12 @@
       "description" : "Commit the swipe selection when the fingers lift.",
       "type" : "boolean"
     },
+    "swipeDistancePercent" : {
+      "description" : "Minimum swipe distance as a percentage of the trackpad height. Applies to opening and closing the switcher with four fingers.",
+      "maximum" : 30,
+      "minimum" : 8,
+      "type" : "integer"
+    },
     "swipeFingerCount" : {
       "description" : "Fingers the swipe needs. 4 leaves three-finger drag free.",
       "maximum" : 4,

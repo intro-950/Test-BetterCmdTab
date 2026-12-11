@@ -10,6 +10,8 @@ final class TrackpadSettingsViewController: SettingsTabViewController {
     private let swipeModes: [SwipeMode] = SwipeMode.allCases
     private let swipeFingersPopup = NSPopUpButton(frame: .zero, pullsDown: false)
     private let swipeFingerCounts = Array(Preferences.swipeFingerCountRange)
+    private let swipeDistancePopup = NSPopUpButton(frame: .zero, pullsDown: false)
+    private let swipeDistances = Array(Preferences.swipeDistancePercentRange)
     private let reverseSwitch = PreferenceSwitch(bind: \.swipeReverseDirection)
     private let commitSwitch = PreferenceSwitch(bind: \.swipeCommitOnRelease)
     private let sensitivitySlider = NSSlider()
@@ -37,6 +39,12 @@ final class TrackpadSettingsViewController: SettingsTabViewController {
         addRow(to: swipe, title: String(localized: "Swipe action"),
                subtitle: String(localized: "Open switcher: scrub through apps (commit with Return/click, Esc to cancel). Switch Spaces: jump to the Space on that side, one per step. Quick switch: flip to your last app, like a quick ⌘Tab tap — swipe again to flip back."),
                accessory: swipeModePopup, searchItemID: SearchID.swipeMode)
+
+        configurePopup(swipeDistancePopup, titles: swipeDistances.map { (Double($0) / 100).formatted(.percent) },
+                       action: #selector(swipeDistanceChanged))
+        addRow(to: swipe, title: String(localized: "Swipe distance"),
+               subtitle: String(localized: "Minimum distance to open or close the switcher, as a percentage of the trackpad height."),
+               accessory: swipeDistancePopup, searchItemID: SearchID.swipeDistance)
 
         addRow(to: swipe, title: String(localized: "Reverse swipe direction"),
                subtitle: String(localized: "Slide right to move left and left to move right."),
@@ -84,6 +92,9 @@ final class TrackpadSettingsViewController: SettingsTabViewController {
         let prefs = Preferences.shared
         swipeSwitch.state = prefs.experimentalSwipeTrigger ? .on : .off
         if let index = swipeModes.firstIndex(of: prefs.swipeMode) { swipeModePopup.selectItem(at: index) }
+        if let index = swipeDistances.firstIndex(of: prefs.swipeDistancePercent) {
+            swipeDistancePopup.selectItem(at: index)
+        }
         reverseSwitch.sync()
         commitSwitch.sync()
         applySensitivity(prefs.swipeSensitivity)
@@ -107,6 +118,12 @@ final class TrackpadSettingsViewController: SettingsTabViewController {
         let idx = swipeFingersPopup.indexOfSelectedItem
         guard swipeFingerCounts.indices.contains(idx) else { return }
         Preferences.shared.swipeFingerCount = swipeFingerCounts[idx]
+    }
+
+    @objc private func swipeDistanceChanged() {
+        let index = swipeDistancePopup.indexOfSelectedItem
+        guard swipeDistances.indices.contains(index) else { return }
+        Preferences.shared.swipeDistancePercent = swipeDistances[index]
     }
 
     @objc private func sensitivityChanged(_ sender: NSSlider) {
@@ -133,6 +150,7 @@ final class TrackpadSettingsViewController: SettingsTabViewController {
         }
         swipeModePopup.isEnabled = enabled
         swipeFingersPopup.isEnabled = enabled && !opensDown
+        swipeDistancePopup.isEnabled = enabled && opensDown
         reverseSwitch.isEnabled = enabled && (scrub || mode == .switchSpaces)
         commitSwitch.isEnabled = enabled && scrub
         sensitivitySlider.isEnabled = enabled && scrub

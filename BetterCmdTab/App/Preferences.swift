@@ -953,6 +953,7 @@ final class Preferences: ObservableObject {
 
     static let defaultSwipeSensitivity = 5
     nonisolated static let swipeSensitivityRange: ClosedRange<Int> = 1...10
+    nonisolated static let swipeDistancePercentRange = MTGesture.swipeDistancePercentRange
     static let defaultSwipeFingerCount = 3
     nonisolated static let swipeFingerCountRange: ClosedRange<Int> = 3...4
 
@@ -1062,6 +1063,7 @@ final class Preferences: ObservableObject {
         static let swipeReverseDirection = "Switcher.swipeReverseDirection"
         static let swipeCommitOnRelease = "Switcher.swipeCommitOnRelease"
         static let swipeSensitivity = "Switcher.swipeSensitivity"
+        static let swipeDistancePercent = "Switcher.swipeDistancePercent"
         static let swipeFingerCount = "Switcher.swipeFingerCount"
         static let scrollToSwitch = "Switcher.scrollToSwitch"
         static let scrollReverseDirection = "Switcher.scrollReverseDirection"
@@ -1859,6 +1861,16 @@ final class Preferences: ObservableObject {
         }
     }
 
+    /// Minimum four-finger swipe travel to open or close the switcher.
+    @Published var swipeDistancePercent: Int {
+        didSet {
+            let clamped = Self.clampSwipeDistancePercent(swipeDistancePercent)
+            if swipeDistancePercent != clamped { swipeDistancePercent = clamped }
+            guard oldValue != clamped else { return }
+            UserDefaults.standard.set(clamped, forKey: Keys.swipeDistancePercent)
+        }
+    }
+
     /// Fingers that must be down to drive the swipe: 3 or 4. Four leaves
     /// three-finger drag free to move windows (#155).
     @Published var swipeFingerCount: Int {
@@ -2524,6 +2536,10 @@ final class Preferences: ObservableObject {
         value.clamped(to: swipeSensitivityRange)
     }
 
+    static func clampSwipeDistancePercent(_ value: Int) -> Int {
+        value.clamped(to: swipeDistancePercentRange)
+    }
+
     static func clampSwipeFingerCount(_ value: Int) -> Int {
         value.clamped(to: swipeFingerCountRange)
     }
@@ -2871,6 +2887,7 @@ final class Preferences: ObservableObject {
         self.swipeReverseDirection = defaults.object(forKey: Keys.swipeReverseDirection) as? Bool ?? false
         self.swipeCommitOnRelease = defaults.object(forKey: Keys.swipeCommitOnRelease) as? Bool ?? false
         self.swipeSensitivity = Self.loadClamped(Keys.swipeSensitivity, default: Self.defaultSwipeSensitivity, clamp: Self.clampSwipeSensitivity, from: defaults)
+        self.swipeDistancePercent = Self.loadClamped(Keys.swipeDistancePercent, default: MTGesture.defaultSwipeDistancePercent, clamp: Self.clampSwipeDistancePercent, from: defaults)
         self.swipeFingerCount = Self.loadClamped(Keys.swipeFingerCount, default: Self.defaultSwipeFingerCount, clamp: Self.clampSwipeFingerCount, from: defaults)
         self.scrollToSwitch = defaults.object(forKey: Keys.scrollToSwitch) as? Bool ?? true
         self.scrollReverseDirection = defaults.object(forKey: Keys.scrollReverseDirection) as? Bool ?? false
@@ -3037,6 +3054,7 @@ final class Preferences: ObservableObject {
         swipeReverseDirection = defaults.object(forKey: Keys.swipeReverseDirection) as? Bool ?? false
         swipeCommitOnRelease = defaults.object(forKey: Keys.swipeCommitOnRelease) as? Bool ?? false
         swipeSensitivity = Self.loadClamped(Keys.swipeSensitivity, default: Self.defaultSwipeSensitivity, clamp: Self.clampSwipeSensitivity, from: defaults)
+        swipeDistancePercent = Self.loadClamped(Keys.swipeDistancePercent, default: MTGesture.defaultSwipeDistancePercent, clamp: Self.clampSwipeDistancePercent, from: defaults)
         swipeFingerCount = Self.loadClamped(Keys.swipeFingerCount, default: Self.defaultSwipeFingerCount, clamp: Self.clampSwipeFingerCount, from: defaults)
         scrollToSwitch = defaults.object(forKey: Keys.scrollToSwitch) as? Bool ?? true
         scrollReverseDirection = defaults.object(forKey: Keys.scrollReverseDirection) as? Bool ?? false

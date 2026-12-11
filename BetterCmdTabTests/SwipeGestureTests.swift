@@ -39,18 +39,18 @@ struct SwipeGestureTests {
         MTGesture.reset(mode: .openSwitcherDown)
         let probe = try #require(frame(fingers: 4, y: 0.84, at: 0).missionControlProbe)
         #expect(!MTGesture.missionControlChecked(probe, isOpen: false).open)
-        let down = frame(fingers: 4, x: 0.52, y: 0.70, at: 0.06)
+        let down = frame(fingers: 4, x: 0.52, y: 0.73, at: 0.06)
         #expect(!down.open && down.rows == 0 && down.steps == 0 && !down.commit)
         #expect(!MTGesture.ownsTouch)
-        #expect(!frame(fingers: 4, y: 0.70, at: 0.08).open)
-        #expect(!frame(fingers: 3, y: 0.70, at: 0.09).commit)
+        #expect(!frame(fingers: 4, y: 0.73, at: 0.08).open)
+        #expect(!frame(fingers: 3, y: 0.73, at: 0.09).commit)
         let lift = frame(fingers: 0, at: 0.1)
         #expect(lift.open && !lift.commit)
         #expect(!frame(fingers: 0, at: 0.12).open)
     }
 
     @Test("a partial swipe or a retreat before lift cannot open",
-          arguments: [[Float(0.86)], [0.82], [0.74], [0.17, 0.74]])
+          arguments: [[Float(0.86)], [0.82], [0.77], [0.17, 0.77]])
     func shortOrRetractedSwipeDoesNotOpen(positions: [Float]) throws {
         MTGesture.reset()
         MTGesture.reset(mode: .openSwitcherDown)
@@ -60,6 +60,26 @@ struct SwipeGestureTests {
             #expect(!frame(fingers: 4, y: y, at: 0.06 + Double(index) * 0.02).open)
         }
         #expect(!frame(fingers: 0, at: 0.12).open)
+    }
+
+    @Test("the configured distance controls opening and dismissal after reset",
+          arguments: [(8, Float(0.085), true), (15, 0.12, false), (15, 0.16, true), (30, 0.29, false)])
+    func configuredVerticalSwipeDistance(percent: Int, distance: Float, reachesThreshold: Bool) throws {
+        MTGesture.setDistancePercent(percent)
+        defer { MTGesture.setDistancePercent(MTGesture.defaultSwipeDistancePercent) }
+        MTGesture.reset(mode: .openSwitcher)
+        MTGesture.reset(mode: .openSwitcherDown)
+        let probe = try #require(frame(fingers: 4, at: 0).missionControlProbe)
+        _ = MTGesture.missionControlChecked(probe, isOpen: false)
+        #expect(!frame(fingers: 4, y: 0.5 - distance, at: 0.06).open)
+        #expect(frame(fingers: 0, at: 0.08).open == reachesThreshold)
+
+        MTGesture.reset()
+        MTGesture.setPresentedSwipeSession(10)
+        defer { MTGesture.reset() }
+        _ = frame(fingers: 4, at: 0.2)
+        #expect(frame(fingers: 4, y: 0.5 + distance, at: 0.26).dismissSession == nil)
+        #expect(frame(fingers: 0, at: 0.28).dismissSession == (reachesThreshold ? 10 : nil))
     }
 
     @Test("only the swipe that dismisses Mission Control is blocked during the closing animation")

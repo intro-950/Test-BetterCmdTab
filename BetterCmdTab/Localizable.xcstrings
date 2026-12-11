@@ -11839,6 +11839,52 @@
         }
       }
     },
+    "Minimum distance to open or close the switcher, as a percentage of the trackpad height." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mindeststrecke zum Öffnen oder Schließen des Umschalters in Prozent der Trackpadhöhe."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Distancia mínima para abrir o cerrar el selector, como porcentaje de la altura del trackpad."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Distance minimale pour ouvrir ou fermer le sélecteur, en pourcentage de la hauteur du trackpad."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スイッチャーを開閉するのに必要な最小距離を、トラックパッドの高さに対する割合で指定します。"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Minimalna odległość potrzebna do otwarcia lub zamknięcia przełącznika, wyrażona jako procent wysokości gładzika."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Минимальное расстояние для открытия или закрытия переключателя в процентах от высоты трекпада."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开或关闭切换器所需的最小滑动距离，以触控板高度的百分比表示。"
+          }
+        }
+      }
+    },
     "Monitor with the active app" : {
       "localizations" : {
         "de" : {
@@ -20363,6 +20409,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "滑动操作"
+          }
+        }
+      }
+    },
+    "Swipe distance" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wischdistanz"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Distancia del deslizamiento"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Distance de balayage"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スワイプ距離"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Długość przesunięcia"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Длина свайпа"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "滑动距离"
           }
         }
       }
