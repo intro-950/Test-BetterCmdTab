@@ -62,20 +62,27 @@ struct SwipeGestureTests {
         #expect(!frame(fingers: 0, at: 0.12).open)
     }
 
-    @Test("a swipe started in Mission Control stays blocked until the next touch")
+    @Test("only the swipe that dismisses Mission Control is blocked during the closing animation")
     func missionControlDismissalDoesNotOpenSwitcher() throws {
         MTGesture.reset()
         MTGesture.reset(mode: .openSwitcherDown)
+        let display = CGRect(x: 0, y: 0, width: 1470, height: 956)
+        let active = MissionControl.isOverlay(owner: "WindowManager", layer: 19, bounds: display,
+                                              displays: [display], acceptsDockShield: false)
+        let closing = MissionControl.isOverlay(owner: "Dock", layer: 20, bounds: display,
+                                               displays: [display], acceptsDockShield: false)
+        #expect(active)
+        #expect(!closing)
         let probe = try #require(frame(fingers: 4, y: 0.88, at: 0).missionControlProbe)
-        #expect(!MTGesture.missionControlChecked(probe, isOpen: true).open)
+        #expect(!MTGesture.missionControlChecked(probe, isOpen: active).open)
         #expect(!frame(fingers: 4, y: 0.36, at: 0.06).open)
         // The system can close before the user finishes the swipe.
-        #expect(!MTGesture.missionControlChecked(probe, isOpen: false).open)
+        #expect(!MTGesture.missionControlChecked(probe, isOpen: closing).open)
         #expect(!frame(fingers: 4, y: 0.2, at: 0.08).open)
         #expect(!frame(fingers: 0, at: 0.10).open)
 
         let nextProbe = try #require(frame(fingers: 4, y: 0.88, at: 0.2).missionControlProbe)
-        _ = MTGesture.missionControlChecked(nextProbe, isOpen: false)
+        _ = MTGesture.missionControlChecked(nextProbe, isOpen: closing)
         #expect(!frame(fingers: 4, y: 0.18, at: 0.26).open)
         #expect(frame(fingers: 0, at: 0.28).open)
     }
@@ -128,16 +135,19 @@ struct SwipeGestureTests {
         #expect(suppressor.handle(type: .null, event: try vertical(CGS.phaseBegan)) != nil)
     }
 
-    @Test("Mission Control uses a full-display Dock or WindowManager shield")
+    @Test("Mission Control uses a full-display shield and accepts Dock on legacy macOS only")
     func missionControlOverlayNeedsCoverage() {
         let display = CGRect(x: -1280, y: 120, width: 1280, height: 800)
-        #expect(MissionControl.isOverlay(owner: "WindowManager", layer: 19, bounds: display, displays: [display]))
-        #expect(MissionControl.isOverlay(owner: "Dock", layer: 20, bounds: display, displays: [display]))
-        #expect(!MissionControl.isOverlay(owner: "WindowManager", layer: 18, bounds: display, displays: [display]))
+        #expect(MissionControl.isOverlay(owner: "Dock", layer: 20, bounds: display, displays: [display],
+                                         acceptsDockShield: true))
+        #expect(!MissionControl.isOverlay(owner: "WindowManager", layer: 14, bounds: display, displays: [display],
+                                          acceptsDockShield: false))
         #expect(!MissionControl.isOverlay(owner: "WindowManager", layer: 19,
-                                        bounds: CGRect(x: 2823, y: 771, width: 66, height: 82), displays: [display]))
+                                          bounds: CGRect(x: 2823, y: 771, width: 66, height: 82), displays: [display],
+                                          acceptsDockShield: false))
         #expect(!MissionControl.isOverlay(owner: "WindowManager", layer: 19,
-                                        bounds: display.offsetBy(dx: 1280, dy: 0), displays: [display]))
+                                          bounds: display.offsetBy(dx: 1280, dy: 0), displays: [display],
+                                          acceptsDockShield: false))
     }
 
     @Test("upward, sideways and near-diagonal swipes never open, even after reversing",

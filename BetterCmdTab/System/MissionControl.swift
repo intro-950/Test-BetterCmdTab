@@ -13,20 +13,30 @@ enum MissionControl {
         var displays = [CGDirectDisplayID](repeating: 0, count: Int(displayCount))
         guard CGGetActiveDisplayList(displayCount, &displays, &displayCount) == .success else { return false }
         let displayBounds = displays.prefix(Int(displayCount)).map(CGDisplayBounds)
+        let acceptsDockShield: Bool
+        if #available(macOS 27, *) {
+            acceptsDockShield = false
+        } else {
+            acceptsDockShield = true
+        }
 
         return windows.contains { window in
             guard let owner = window[kCGWindowOwnerName] as? String,
                   let layer = window[kCGWindowLayer] as? Int,
                   let info = window[kCGWindowBounds] as? NSDictionary,
                   let bounds = CGRect(dictionaryRepresentation: info as CFDictionary) else { return false }
-            return isOverlay(owner: owner, layer: layer, bounds: bounds, displays: displayBounds)
+            return isOverlay(owner: owner, layer: layer, bounds: bounds, displays: displayBounds,
+                             acceptsDockShield: acceptsDockShield)
         }
     }
 
-    static func isOverlay(owner: String, layer: Int, bounds: CGRect, displays: [CGRect]) -> Bool {
-        // macOS 27 moved the full-display shield from Dock to WindowManager.
-        // WindowManager also has a small surface on layer 19 at rest (#6076 in AltTab).
-        guard (owner == "WindowManager" && layer == 19) || (owner == "Dock" && layer == 20) else { return false }
+    static func isOverlay(owner: String, layer: Int, bounds: CGRect, displays: [CGRect],
+                          acceptsDockShield: Bool) -> Bool {
+        // On macOS 27 Dock's shield outlasts WindowManager's active shield during
+        // dismissal and would block a separate swipe during the closing animation.
+        let windowManagerShield = owner == "WindowManager" && layer == 19
+        let legacyDockShield = acceptsDockShield && owner == "Dock" && layer == 20
+        guard windowManagerShield || legacyDockShield else { return false }
         let coverage = bounds.insetBy(dx: -1, dy: -1) // Quartz rounds window and display bounds separately.
         return displays.contains { coverage.contains($0) }
     }
