@@ -1,0 +1,46 @@
+name: BetterCmdTab Swipe Test
+
+on:
+  push:
+    branches: [four-finger-swipe-down]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: swipe-test-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: github.repository == 'intro-950/Test-BetterCmdTab'
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build and test the swipe
+        run: |
+          xcodebuild -project BetterCmdTab.xcodeproj -scheme "BetterCmdTab Debug" \
+            -configuration Debug -destination 'platform=macOS' \
+            -derivedDataPath "$RUNNER_TEMP/swipe-build" \
+            -resultBundlePath "$RUNNER_TEMP/SwipeTests.xcresult" \
+            -only-testing:BetterCmdTabTests/SwipeGestureTests \
+            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
+            GIT_COMMIT="$GITHUB_SHA" test
+          scripts/assert_tests_ran.sh "$RUNNER_TEMP/SwipeTests.xcresult" 16
+
+      - name: Package the signed app
+        run: |
+          app="$RUNNER_TEMP/swipe-build/Build/Products/Debug/BetterCmdTab Debug.app"
+          codesign --verify --deep --strict "$app"
+          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/BetterCmdTab-Swipe-Test.zip"
+
+      - name: Upload the app archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/BetterCmdTab-Swipe-Test.zip
+          archive: false
+          if-no-files-found: error
