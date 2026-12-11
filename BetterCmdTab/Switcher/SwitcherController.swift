@@ -882,10 +882,7 @@ final class SwitcherController: SwitcherViewDelegate {
                   Preferences.shared.experimentalSwipeTrigger,
                   Preferences.shared.swipeMode == .openSwitcherDown,
                   AccessibilityCheck.isTrusted else { return }
-            self.openFromGesture(delta: 1)
-            if self.phase == .visible {
-                MTGesture.setPresentedSwipeSession(self.revealGeneration)
-            }
+            self.openPersistentAppSwitcher(delta: 1)
         }
         swipeTrigger.onDismiss = { [weak self] session in
             guard let self, self.phase == .visible, self.revealGeneration == session,
@@ -913,7 +910,6 @@ final class SwitcherController: SwitcherViewDelegate {
             .sink { [weak self] enabled in
                 guard let self else { return }
                 self.swipeTrigger.setEnabled(enabled)
-                self.pushHotkeyConfig()
                 // Arm the suppressor only when the swipe is on, AX is trusted (an
                 // active session tap can't be durably enabled while untrusted — it
                 // would storm), and a multitouch device is actually present. The
@@ -941,7 +937,6 @@ final class SwitcherController: SwitcherViewDelegate {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] mode in
                 self?.swipeTrigger.setMode(mode)
-                self?.pushHotkeyConfig()
                 self?.updateSwipeSuppressor()
             }
             .store(in: &cancellables)
@@ -1040,23 +1035,28 @@ final class SwitcherController: SwitcherViewDelegate {
             switch phase {
             case .visible: advanceLinearVisible(by: delta, wrap: true)
             case .primed: advance(by: delta, wrap: true)
-            case .idle: openFromGesture(delta: delta)
+            case .idle: openPersistentAppSwitcher(delta: delta)
             }
         }
     }
 
     /// Open with no held modifier, then wait for a click, Return or Esc.
-    private func openFromGesture(delta: Int) {
+    private func openPersistentAppSwitcher(delta: Int) {
         mru.syncFrontmost()
         primedApps = AppCatalog.fastAppList(orderedBy: mru.order, regularApps: cache.regularApps(), windowedPids: cache.windowedPids())
-        // Use the global sort: this gesture has no per-shortcut options.
+        // The shared gesture and keyboard panel uses the global appearance and sort.
         // An empty app list still reveals the empty state.
         startPrimed(delta: delta, sort: Preferences.shared.sortOrder)
         primedByHeldChord = false
         switchSessionKind = .none
         phase = .primed
         reveal()
-        if phase == .visible { stickyOpen = true }
+        if phase == .visible {
+            stickyOpen = true
+            if usesPersistentAppSwitcher {
+                MTGesture.setPresentedSwipeSession(revealGeneration)
+            }
+        }
     }
 
     /// Lifting all fingers off the trackpad commits the gesture-opened switcher
@@ -2029,9 +2029,6 @@ final class SwitcherController: SwitcherViewDelegate {
         if modifiers.contains(.option) { flags.insert(.maskAlternate) }
         if modifiers.contains(.control) { flags.insert(.maskControl) }
         if flags.isEmpty { flags = .maskCommand }
-        if keepsNativeAppSwitcher && flags == .maskCommand && shortcut.carbonKeyCode == kVK_Tab {
-            return nil
-        }
         return (flags, Int64(shortcut.carbonKeyCode))
     }
 
@@ -2058,9 +2055,6 @@ final class SwitcherController: SwitcherViewDelegate {
         if modifiers.contains(.option) { carbon |= UInt32(optionKey) }
         if modifiers.contains(.control) { carbon |= UInt32(controlKey) }
         if carbon == 0 { carbon = UInt32(cmdKey) }
-        if keepsNativeAppSwitcher && carbon == UInt32(cmdKey) && shortcut.carbonKeyCode == kVK_Tab {
-            return nil
-        }
         let isCommandOnly = modifiers.contains(.command)
             && !modifiers.contains(.option)
             && !modifiers.contains(.control)
@@ -2072,7 +2066,7 @@ final class SwitcherController: SwitcherViewDelegate {
         )
     }
 
-    private static var keepsNativeAppSwitcher: Bool {
+    private var usesPersistentAppSwitcher: Bool {
         Preferences.shared.experimentalSwipeTrigger && Preferences.shared.swipeMode == .openSwitcherDown
     }
 
@@ -2684,7 +2678,11 @@ final class SwitcherController: SwitcherViewDelegate {
             commit()
             handingOffWindowPick = true
         }
-        advance(by: delta, wrap: true)
+        if phase == .idle, usesPersistentAppSwitcher {
+            openPersistentAppSwitcher(delta: delta)
+        } else {
+            advance(by: delta, wrap: true)
+        }
         handingOffWindowPick = false
     }
 
@@ -6669,6 +6667,7 @@ final class SwitcherController: SwitcherViewDelegate {
     /// Return / letter-jump / mouse selection; once detached, further modifier
     /// releases are ignored.
     private func handleModifierRelease() {
+        if stickyOpen, !primedByHeldChord, usesPersistentAppSwitcher { return }
         if let scopedHoldModifierMask,
            !Self.activeModifierReleased(
                flags: Self.holdFlags(

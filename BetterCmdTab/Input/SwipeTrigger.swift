@@ -255,9 +255,9 @@ enum MTGesture {
 
     /// Normalized travel needed to trigger a one-shot swipe action.
     static let oneShotThreshold: Float = 0.08
-    // Measure the net travel of the four-finger centroid at lift. Fingers land
-    // and lift inside the edges, so half the pad is a long deliberate stroke.
-    static let openDownDistance: Float = 0.52
+    // Measure net travel at lift, so touches and deliberately retracted swipes
+    // do not open the panel.
+    static let openDownDistance: Float = 0.26
     static let dismissUpDistance: Float = 0.13
     /// Silence from the latched device beyond this (seconds) lets another device
     /// take over. Gesture frames arrive at ≥60 Hz, so this is far longer than any
