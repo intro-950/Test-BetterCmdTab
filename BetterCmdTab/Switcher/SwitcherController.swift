@@ -883,6 +883,15 @@ final class SwitcherController: SwitcherViewDelegate {
                   Preferences.shared.swipeMode == .openSwitcherDown,
                   AccessibilityCheck.isTrusted else { return }
             self.openFromGesture(delta: 1)
+            if self.phase == .visible {
+                MTGesture.setPresentedSwipeSession(self.revealGeneration)
+            }
+        }
+        swipeTrigger.onDismiss = { [weak self] session in
+            guard let self, self.phase == .visible, self.revealGeneration == session,
+                  Preferences.shared.experimentalSwipeTrigger,
+                  Preferences.shared.swipeMode == .openSwitcherDown else { return }
+            self.cancel()
         }
         swipeTrigger.onCommit = { [weak self] in
             self?.commitFromGesture()
@@ -904,6 +913,7 @@ final class SwitcherController: SwitcherViewDelegate {
             .sink { [weak self] enabled in
                 guard let self else { return }
                 self.swipeTrigger.setEnabled(enabled)
+                self.pushHotkeyConfig()
                 // Arm the suppressor only when the swipe is on, AX is trusted (an
                 // active session tap can't be durably enabled while untrusted — it
                 // would storm), and a multitouch device is actually present. The
@@ -931,6 +941,7 @@ final class SwitcherController: SwitcherViewDelegate {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] mode in
                 self?.swipeTrigger.setMode(mode)
+                self?.pushHotkeyConfig()
                 self?.updateSwipeSuppressor()
             }
             .store(in: &cancellables)
@@ -1762,11 +1773,9 @@ final class SwitcherController: SwitcherViewDelegate {
         }
     }
 
-    /// Only horizontal modes take over the native Space swipe. Arm the tap
-    /// when a trackpad callback is installed and Accessibility is trusted.
+    /// Arm the tap when a trackpad callback is installed and Accessibility is trusted.
     private func updateSwipeSuppressor() {
         let shouldArm = Preferences.shared.experimentalSwipeTrigger
-            && Preferences.shared.swipeMode != .openSwitcherDown
             && AccessibilityCheck.isTrusted
             && swipeTrigger.isInstalled
         spaceSwipeSuppressor.setEnabled(shouldArm)
@@ -2020,6 +2029,9 @@ final class SwitcherController: SwitcherViewDelegate {
         if modifiers.contains(.option) { flags.insert(.maskAlternate) }
         if modifiers.contains(.control) { flags.insert(.maskControl) }
         if flags.isEmpty { flags = .maskCommand }
+        if keepsNativeAppSwitcher && flags == .maskCommand && shortcut.carbonKeyCode == kVK_Tab {
+            return nil
+        }
         return (flags, Int64(shortcut.carbonKeyCode))
     }
 
@@ -2046,6 +2058,9 @@ final class SwitcherController: SwitcherViewDelegate {
         if modifiers.contains(.option) { carbon |= UInt32(optionKey) }
         if modifiers.contains(.control) { carbon |= UInt32(controlKey) }
         if carbon == 0 { carbon = UInt32(cmdKey) }
+        if keepsNativeAppSwitcher && carbon == UInt32(cmdKey) && shortcut.carbonKeyCode == kVK_Tab {
+            return nil
+        }
         let isCommandOnly = modifiers.contains(.command)
             && !modifiers.contains(.option)
             && !modifiers.contains(.control)
@@ -2057,11 +2072,19 @@ final class SwitcherController: SwitcherViewDelegate {
         )
     }
 
+    private static var keepsNativeAppSwitcher: Bool {
+        Preferences.shared.experimentalSwipeTrigger && Preferences.shared.swipeMode == .openSwitcherDown
+    }
+
     private var phase: Phase {
         get { _phase }
         set {
             let wasIdle = _phase == .idle
+            let wasVisible = _phase == .visible
             _phase = newValue
+            if wasVisible && newValue != .visible {
+                MTGesture.setPresentedSwipeSession(nil)
+            }
             if wasIdle != (newValue == .idle) {
                 if newValue == .idle {
                     secureInputMonitor.stop()

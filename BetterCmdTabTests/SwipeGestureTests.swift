@@ -12,12 +12,12 @@ struct SwipeGestureTests {
         MTGesture.consume(device: device, contactCount: fingers, position: fingers >= 3 ? (x, y) : nil, timestamp: time)
     }
 
-    private func spaceSwipe(phase: Int64) throws -> CGEvent {
+    private func spaceSwipe(phase: Int64, motion: Int64 = CGS.motionHorizontal) throws -> CGEvent {
         let event = try #require(CGEvent(source: nil))
         // kCGSEventType (field 55) first: the gesture fields only stick on a dock-control event.
         event.setIntegerValueField(unsafeBitCast(UInt32(55), to: CGEventField.self), value: Int64(CGS.eventDockControl))
         event.setIntegerValueField(unsafeBitCast(CGS.fieldHIDType, to: CGEventField.self), value: CGS.hidDockSwipe)
-        event.setIntegerValueField(unsafeBitCast(CGS.fieldSwipeMotion, to: CGEventField.self), value: CGS.motionHorizontal)
+        event.setIntegerValueField(unsafeBitCast(CGS.fieldSwipeMotion, to: CGEventField.self), value: motion)
         event.setIntegerValueField(unsafeBitCast(CGS.fieldPhase, to: CGEventField.self), value: phase)
         event.setIntegerValueField(.eventSourceUnixProcessID, value: 0)
         return event
@@ -31,58 +31,101 @@ struct SwipeGestureTests {
         MTGesture.reset()
     }
 
-    @Test("four fingers down open once and lifting never commits")
+    @Test("a long four-finger swipe opens on lift without committing a selection")
     func downOpensOnceWithoutCommitting() throws {
         startScrubbing()
         MTGesture.setReverse(true)
         defer { MTGesture.setReverse(false) }
         MTGesture.reset(mode: .openSwitcherDown)
-        let probe = try #require(frame(fingers: 4, at: 0).missionControlProbe)
+        let probe = try #require(frame(fingers: 4, y: 0.84, at: 0).missionControlProbe)
         #expect(!MTGesture.missionControlChecked(probe, isOpen: false).open)
-        let down = frame(fingers: 4, x: 0.52, y: 0.37, at: 0.06)
-        #expect(down.open && down.rows == 0 && down.steps == 0 && !down.commit)
+        let down = frame(fingers: 4, x: 0.52, y: 0.2, at: 0.06)
+        #expect(!down.open && down.rows == 0 && down.steps == 0 && !down.commit)
         #expect(!MTGesture.ownsTouch)
         #expect(!frame(fingers: 4, y: 0.2, at: 0.08).open)
         #expect(!frame(fingers: 3, y: 0.2, at: 0.09).commit)
         let lift = frame(fingers: 0, at: 0.1)
-        #expect(!lift.open && !lift.commit)
+        #expect(lift.open && !lift.commit)
+        #expect(!frame(fingers: 0, at: 0.12).open)
+    }
 
-        let nextProbe = try #require(frame(fingers: 4, at: 0.2).missionControlProbe)
-        _ = MTGesture.missionControlChecked(nextProbe, isOpen: false)
-        #expect(frame(fingers: 4, y: 0.36, at: 0.26).open)
+    @Test("a partial swipe or a retreat before lift cannot open",
+          arguments: [[Float(0.82)], [0.47], [0.17, 0.47]])
+    func shortOrRetractedSwipeDoesNotOpen(positions: [Float]) throws {
+        MTGesture.reset()
+        MTGesture.reset(mode: .openSwitcherDown)
+        let probe = try #require(frame(fingers: 4, y: 0.86, at: 0).missionControlProbe)
+        _ = MTGesture.missionControlChecked(probe, isOpen: false)
+        for (index, y) in positions.enumerated() {
+            #expect(!frame(fingers: 4, y: y, at: 0.06 + Double(index) * 0.02).open)
+        }
+        #expect(!frame(fingers: 0, at: 0.12).open)
     }
 
     @Test("a swipe started in Mission Control stays blocked until the next touch")
     func missionControlDismissalDoesNotOpenSwitcher() throws {
         MTGesture.reset()
         MTGesture.reset(mode: .openSwitcherDown)
-        let probe = try #require(frame(fingers: 4, at: 0).missionControlProbe)
+        let probe = try #require(frame(fingers: 4, y: 0.88, at: 0).missionControlProbe)
         #expect(!MTGesture.missionControlChecked(probe, isOpen: true).open)
         #expect(!frame(fingers: 4, y: 0.36, at: 0.06).open)
         // The system can close before the user finishes the swipe.
         #expect(!MTGesture.missionControlChecked(probe, isOpen: false).open)
         #expect(!frame(fingers: 4, y: 0.2, at: 0.08).open)
-        _ = frame(fingers: 0, at: 0.10)
+        #expect(!frame(fingers: 0, at: 0.10).open)
 
-        let nextProbe = try #require(frame(fingers: 4, at: 0.2).missionControlProbe)
+        let nextProbe = try #require(frame(fingers: 4, y: 0.88, at: 0.2).missionControlProbe)
         _ = MTGesture.missionControlChecked(nextProbe, isOpen: false)
-        #expect(frame(fingers: 4, y: 0.36, at: 0.26).open)
+        #expect(!frame(fingers: 4, y: 0.18, at: 0.26).open)
+        #expect(frame(fingers: 0, at: 0.28).open)
     }
 
     @Test("a quick swipe waits for its own Mission Control snapshot")
     func swipeWaitsForItsOwnSnapshot() throws {
         MTGesture.reset()
         MTGesture.reset(mode: .openSwitcherDown)
-        let closing = try #require(frame(fingers: 4, at: 0).missionControlProbe)
-        #expect(!frame(fingers: 4, y: 0.36, at: 0.06).open)
+        let closing = try #require(frame(fingers: 4, y: 0.88, at: 0).missionControlProbe)
+        #expect(!frame(fingers: 4, y: 0.18, at: 0.06).open)
         _ = frame(fingers: 0, at: 0.08)
 
-        let next = try #require(frame(fingers: 4, at: 0.20).missionControlProbe)
-        #expect(!frame(fingers: 4, y: 0.36, at: 0.26).open)
+        let next = try #require(frame(fingers: 4, y: 0.88, at: 0.20).missionControlProbe)
+        #expect(!frame(fingers: 4, y: 0.18, at: 0.26).open)
         #expect(!MTGesture.missionControlChecked(closing, isOpen: true).open)
         _ = frame(fingers: 0, at: 0.28)
         #expect(MTGesture.missionControlChecked(next, isOpen: false).open)
         #expect(!MTGesture.missionControlChecked(next, isOpen: false).open)
+    }
+
+    @Test("four fingers up dismiss only the switcher session visible when the touch began")
+    func upwardSwipeDismissesPresentedSession() throws {
+        MTGesture.reset()
+        MTGesture.reset(mode: .openSwitcherDown)
+        MTGesture.setPresentedSwipeSession(10)
+        #expect(frame(fingers: 4, y: 0.25, at: 0).missionControlProbe == nil)
+        #expect(frame(fingers: 4, y: 0.62, at: 0.06).dismissSession == nil)
+        #expect(frame(fingers: 0, at: 0.1).dismissSession == 10)
+        #expect(frame(fingers: 0, at: 0.12).dismissSession == nil)
+        _ = frame(fingers: 4, y: 0.25, at: 0.2)
+        MTGesture.setPresentedSwipeSession(11)
+        _ = frame(fingers: 4, y: 0.62, at: 0.26)
+        #expect(frame(fingers: 0, at: 0.3).dismissSession == nil)
+    }
+
+    @Test("a vertical Dock swipe stays suppressed through lift when it began over the swipe switcher")
+    @MainActor func suppressorKeepsVerticalVerdict() throws {
+        MTGesture.reset()
+        MTGesture.reset(mode: .openSwitcherDown)
+        let suppressor = SpaceSwipeSuppressor()
+        func vertical(_ phase: Int64) throws -> CGEvent {
+            try spaceSwipe(phase: phase, motion: CGS.motionVertical)
+        }
+        #expect(suppressor.handle(type: .null, event: try vertical(CGS.phaseBegan)) != nil)
+        MTGesture.setPresentedSwipeSession(10)
+        #expect(suppressor.handle(type: .null, event: try vertical(CGS.phaseEnded)) != nil)
+        #expect(suppressor.handle(type: .null, event: try vertical(CGS.phaseBegan)) == nil)
+        MTGesture.setPresentedSwipeSession(nil)
+        #expect(suppressor.handle(type: .null, event: try vertical(CGS.phaseEnded)) == nil)
+        #expect(suppressor.handle(type: .null, event: try vertical(CGS.phaseBegan)) != nil)
     }
 
     @Test("Mission Control uses a full-display Dock or WindowManager shield")
@@ -98,15 +141,17 @@ struct SwipeGestureTests {
     }
 
     @Test("upward, sideways and near-diagonal swipes never open, even after reversing",
-          arguments: [(Float(0.52), Float(0.65)), (0.65, 0.46), (0.60, 0.39)])
-    func otherDirectionsNeverOpen(x: Float, y: Float) {
+          arguments: [(Float(0.52), Float(0.97)), (0.65, 0.78), (0.60, 0.71)])
+    func otherDirectionsNeverOpen(x: Float, y: Float) throws {
         MTGesture.reset(mode: .openSwitcherDown)
         MTGesture.reset()
-        _ = frame(fingers: 4, at: 0)
+        let probe = try #require(frame(fingers: 4, y: 0.82, at: 0).missionControlProbe)
+        _ = MTGesture.missionControlChecked(probe, isOpen: false)
         let action = frame(fingers: 4, x: x, y: y, at: 0.06)
         #expect(!action.open && action.rows == 0 && action.steps == 0)
-        #expect(!frame(fingers: 4, y: 0.28, at: 0.08).open)
-        #expect(!frame(fingers: 0, at: 0.1).commit)
+        _ = frame(fingers: 4, y: 0.16, at: 0.08)
+        let lift = frame(fingers: 0, at: 0.1)
+        #expect(!lift.open && !lift.commit)
     }
 
     @Test("a downward swipe must have exactly four fingers and enough travel")

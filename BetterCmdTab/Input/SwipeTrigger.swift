@@ -30,6 +30,7 @@ final class SwipeTrigger {
 
     /// Open the switcher once on a four-finger swipe down.
     var onOpen: () -> Void = {}
+    var onDismiss: (UInt64) -> Void = { _ in }
 
     /// Called when the gesture ends (all fingers lifted) and the
     /// "commit on release" option is on — the switcher commits its selection.
@@ -148,6 +149,10 @@ final class SwipeTrigger {
         active?.onOpen()
     }
 
+    fileprivate static func deliverDismiss(_ session: UInt64) {
+        active?.onDismiss(session)
+    }
+
     /// Called on the main actor when a gesture ends and commit-on-release is on.
     fileprivate static func deliverCommit() {
         active?.onCommit()
@@ -250,6 +255,10 @@ enum MTGesture {
 
     /// Normalized travel needed to trigger a one-shot swipe action.
     static let oneShotThreshold: Float = 0.08
+    // Measure the net travel of the four-finger centroid at lift. Fingers land
+    // and lift inside the edges, so half the pad is a long deliberate stroke.
+    static let openDownDistance: Float = 0.52
+    static let dismissUpDistance: Float = 0.13
     /// Silence from the latched device beyond this (seconds) lets another device
     /// take over. Gesture frames arrive at ≥60 Hz, so this is far longer than any
     /// real inter-frame gap — only a truly dead device crosses it.
@@ -265,6 +274,10 @@ enum MTGesture {
 
     private enum DownSwipe: Sendable {
         case blocked, checking, waitingToOpen, allowed
+    }
+
+    private enum VerticalDirection: Sendable {
+        case down, up, other
     }
 
     private struct State: Sendable {
@@ -288,6 +301,9 @@ enum MTGesture {
         var fired = false
         var touch: UInt64 = 0
         var downSwipe: DownSwipe = .blocked
+        var verticalDirection: VerticalDirection?
+        var presentedSwipeSession: UInt64?
+        var touchedSwipeSession: UInt64?
         /// Set once more than `fingerCount` fingers touch: that touch is another
         /// gesture, such as a four-finger Space swipe (#259), until every finger lifts.
         var rejected = false
@@ -312,6 +328,7 @@ enum MTGesture {
         /// Signed number of row steps. Positive means down.
         var rows = 0
         var open = false
+        var dismissSession: UInt64?
         var commit = false
         var generation: UInt64 = 0
         var missionControlProbe: MissionControlProbe?
@@ -335,6 +352,14 @@ enum MTGesture {
 
     static func setFingerCount(_ count: Int) {
         state.withLock { $0.fingerCount = count }
+    }
+
+    static func setPresentedSwipeSession(_ session: UInt64?) {
+        state.withLock { $0.presentedSwipeSession = session }
+    }
+
+    static var suppressesVerticalSwipe: Bool {
+        state.withLock { $0.mode == .openSwitcherDown && $0.presentedSwipeSession != nil }
     }
 
     static func reset(mode: SwipeMode? = nil) {
@@ -413,6 +438,7 @@ enum MTGesture {
                 state.rowAccumulator = 0
                 state.fired = false
                 state.downSwipe = .blocked
+                state.verticalDirection = nil
             }
             // A malformed private-framework timestamp must not poison stale-
             // device takeover forever. Preserve the last valid frame time.
@@ -445,6 +471,8 @@ enum MTGesture {
                     state.lastX = position.x
                     state.lastY = position.y
                     if opensDown && newTouch {
+                        state.touchedSwipeSession = state.presentedSwipeSession
+                        if state.touchedSwipeSession != nil { return .none }
                         // Snapshot before macOS can start dismissing its overlay.
                         // Keep that answer for this touch, even once the overlay disappears.
                         state.touch &+= 1
@@ -462,17 +490,17 @@ enum MTGesture {
                 state.lastY = position.y
                 if timestamp - state.activeSince < settleWindow { return .none }
                 if opensDown {
-                    guard !state.fired else { return .none }
+                    guard state.verticalDirection == nil else { return .none }
                     let horizontal = abs(state.accumulator)
                     let vertical = abs(state.rowAccumulator)
                     guard max(horizontal, vertical) >= oneShotThreshold else { return .none }
-                    // The initial direction claims the touch. Reversing an
-                    // upward or sideways system gesture cannot open the panel.
-                    state.fired = true
-                    // Leave near-diagonal swipes to the system as well.
-                    guard -state.rowAccumulator > horizontal * 1.25 else { return .none }
-                    if state.downSwipe == .checking { state.downSwipe = .waitingToOpen }
-                    return Action(open: state.downSwipe == .allowed, generation: state.generation)
+                    // A reversal must not turn a system gesture into an open.
+                    if vertical <= horizontal * 1.25 {
+                        state.verticalDirection = .other
+                    } else {
+                        state.verticalDirection = state.rowAccumulator < 0 ? .down : .up
+                    }
+                    return .none
                 }
                 let rightward = state.reverse ? -1 : 1
 
@@ -512,6 +540,22 @@ enum MTGesture {
             state.tracking = false
             guard contactCount == 0 else { return .none }
             let shouldCommit = !opensDown && (state.active || state.stepped) && state.commitOnRelease
+            var action = Action(commit: shouldCommit, generation: state.generation)
+            if opensDown && state.active && !state.rejected {
+                let dy = state.rowAccumulator
+                if abs(dy) > abs(state.accumulator) * 1.25 {
+                    if let session = state.touchedSwipeSession {
+                        if session == state.presentedSwipeSession,
+                           state.verticalDirection == .up, dy >= dismissUpDistance {
+                            action.dismissSession = session
+                        }
+                    } else if state.presentedSwipeSession == nil,
+                              state.verticalDirection == .down, -dy >= openDownDistance {
+                        if state.downSwipe == .checking { state.downSwipe = .waitingToOpen }
+                        action.open = state.downSwipe == .allowed
+                    }
+                }
+            }
             if state.active { state.ownedLiftAt = DispatchTime.now().uptimeNanoseconds }
             state.active = false
             state.rejected = false
@@ -519,9 +563,11 @@ enum MTGesture {
             state.accumulator = 0
             state.rowAccumulator = 0
             state.fired = false
+            state.verticalDirection = nil
+            state.touchedSwipeSession = nil
             state.latchedDevice = -1
             if state.downSwipe != .waitingToOpen { state.downSwipe = .blocked }
-            return Action(steps: 0, commit: shouldCommit, generation: state.generation)
+            return action
         }
     }
 
@@ -611,6 +657,9 @@ private func multitouchSwipeCallback(
     mtEmitSteps(action.steps, generation: action.generation, deliver: SwipeTrigger.deliver)
     mtEmitSteps(action.rows, generation: action.generation, deliver: SwipeTrigger.deliverRow)
     if action.open { mtEmitAction(generation: action.generation, deliver: SwipeTrigger.deliverOpen) }
+    if let session = action.dismissSession {
+        mtEmitAction(generation: action.generation) { SwipeTrigger.deliverDismiss(session) }
+    }
     if action.commit { mtEmitAction(generation: action.generation, deliver: SwipeTrigger.deliverCommit) }
     return 0
 }

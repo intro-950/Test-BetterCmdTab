@@ -9,8 +9,8 @@ import os
 /// A session-level `CGEventTap` (the same public mechanism as the hotkey tap)
 /// watches the private CGS gesture event stream and returns `nil` for the
 /// horizontal dock-swipe (`kIOHIDEventTypeDockSwipe`), which suppresses it
-/// before the Dock acts. Vertical dock swipes (Mission Control / App Exposé)
-/// are left untouched. The event types and field ids are undocumented — that's
+/// before the Dock acts. A switcher opened by swiping down also owns vertical
+/// Dock swipes until dismissed. The event types and field ids are undocumented — that's
 /// why this lives behind the off-by-default Experimental swipe toggle.
 /// Like `HotkeyTap`, this object is shared by main-thread lifecycle code and a
 /// private tap thread. Cross-thread fields are lock-protected; the owner callback
@@ -47,6 +47,7 @@ final class SpaceSwipeSuppressor: @unchecked Sendable {
     /// `MTGesture.ownsTouch` at the Began phase of the system swipe in flight, so a finger
     /// landing mid-swipe cannot split its phases (#259); nil reads it live. Tap thread only.
     private var swipeVerdict: Bool?
+    private var verticalVerdict: Bool?
 
     /// Storm guard for the tap-disabled re-enable path — identical rationale to
     /// `HotkeyTap.DisableGate`. An active session tap whose process loses
@@ -77,6 +78,7 @@ final class SpaceSwipeSuppressor: @unchecked Sendable {
         static let fieldPhase: UInt32 = 132         // kCGEventGesturePhase
         static let hidDockSwipe: Int64 = 23         // kIOHIDEventTypeDockSwipe
         static let motionHorizontal: Int64 = 1      // kCGGestureMotionHorizontal
+        static let motionVertical: Int64 = 2
         static let phaseBegan: Int64 = 1            // kCGSGesturePhaseBegan
         static let phaseEnded: Int64 = 4            // kCGSGesturePhaseEnded
         static let phaseCancelled: Int64 = 8        // kCGSGesturePhaseCancelled
@@ -222,15 +224,20 @@ final class SpaceSwipeSuppressor: @unchecked Sendable {
             return Unmanaged.passUnretained(event)
         }
 
-        // Swallow only a horizontal Space swipe whose touch the gesture owns; vertical
-        // dock swipes and other touches, like a four-finger Space swipe (#259), pass.
         let phase = event.getIntegerValueField(field(CGS.fieldPhase))
-        if phase == CGS.phaseBegan { swipeVerdict = MTGesture.ownsTouch }
-        let swallow = swipeVerdict ?? MTGesture.ownsTouch
-        if phase == CGS.phaseEnded || phase == CGS.phaseCancelled { swipeVerdict = nil }
+        let isEnding = phase == CGS.phaseEnded || phase == CGS.phaseCancelled
         let motion = event.getIntegerValueField(field(CGS.fieldSwipeMotion))
-        if motion == CGS.motionHorizontal, swallow {
-            return nil
+        if motion == CGS.motionHorizontal {
+            if phase == CGS.phaseBegan { swipeVerdict = MTGesture.ownsTouch }
+            let swallow = swipeVerdict ?? MTGesture.ownsTouch
+            if isEnding { swipeVerdict = nil }
+            if swallow { return nil }
+        } else if motion == CGS.motionVertical {
+            // Hold the answer through lift even if the panel is already gone.
+            if phase == CGS.phaseBegan { verticalVerdict = MTGesture.suppressesVerticalSwipe }
+            let swallow = verticalVerdict ?? MTGesture.suppressesVerticalSwipe
+            if isEnding { verticalVerdict = nil }
+            if swallow { return nil }
         }
         return Unmanaged.passUnretained(event)
     }
@@ -268,6 +275,8 @@ final class SpaceSwipeSuppressor: @unchecked Sendable {
            let finished = snapshot.tapThreadFinished {
             finished.wait()
         }
+        swipeVerdict = nil
+        verticalVerdict = nil
     }
 
     deinit {
