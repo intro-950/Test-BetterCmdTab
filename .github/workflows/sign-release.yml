@@ -15,6 +15,7 @@ permissions:
 
 jobs:
   sign:
+    if: github.repository == 'rokartur/BetterCmdTab'
     runs-on: macos-15
     env:
       OWNER: rokartur
